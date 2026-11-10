@@ -1,0 +1,21 @@
+# Pilot scale for the first pass. Scale up (README default: 300/600) once
+# the record design and email quality have been reviewed.
+seed: 42
+
+generation:
+  n_policies: 20
+  n_records: 40
+  # Fixed anchor so generated dates (term dates, due dates, received dates)
+  # stay reproducible across reruns regardless of the real calendar date.
+  reference_date: "2026-11-01"
+
+email_writer:
+  provider: gemini
+  model: gemini-2.0-flash
+  max_retries: 3
+
+paths:
+  policies: data/policies.jsonl
+  records: data/records.jsonl
+  emails: data/emails.jsonl
+  handwritten: data/handwritten/
