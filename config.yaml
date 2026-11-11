@@ -3,8 +3,8 @@
 seed: 42
 
 generation:
-  n_policies: 20
-  n_records: 40
+  n_policies: 300
+  n_records: 600
   # Fixed anchor so generated dates (term dates, due dates, received dates)
   # stay reproducible across reruns regardless of the real calendar date.
   reference_date: "2026-11-01"
