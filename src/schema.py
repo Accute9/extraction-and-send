@@ -398,6 +398,18 @@ class EmailRecord(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Generated email text (data/emails.jsonl) -- the LLM's only output: prose.
+# Everything else about the email is already decided by its EmailRecord.
+# ---------------------------------------------------------------------------
+
+
+class GeneratedEmail(BaseModel):
+    email_id: str
+    subject: str
+    body: str
+
+
+# ---------------------------------------------------------------------------
 # Agent output: the work ticket (stages 1-3 write this; not generated data)
 # ---------------------------------------------------------------------------
 

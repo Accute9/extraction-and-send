@@ -10,9 +10,16 @@ generation:
   reference_date: "2026-11-01"
 
 email_writer:
-  provider: gemini
-  model: gemini-2.0-flash
+  # Switched from Gemini's free tier -- observed hard caps of ~5 req/min and
+  # ~20 req/day made the full 600-email run impractical (see commit history /
+  # conversation). OpenRouter + a paid-but-cheap model removes that ceiling;
+  # at gpt-4o-mini's published OpenRouter pricing, 600 short calls costs well
+  # under $1. The gemini provider path is still implemented below in case
+  # we want to switch back.
+  provider: openrouter
+  model: openai/gpt-4o-mini
   max_retries: 3
+  requests_per_minute: 60
 
 paths:
   policies: data/policies.jsonl
