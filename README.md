@@ -1,0 +1,356 @@
+# Servicing Inbox Agent: Deployment-Readiness Evaluation
+
+An LLM agent that triages personal-lines insurance servicing emails into structured work tickets, plus an evaluation suite that answers the question a customer actually asks before launch:
+
+> **Which request types can we safely automate, which need human review, and which should stay with people?**
+
+All data is synthetic. This is not affiliated with, and makes no claims about, any company's system or numbers.
+
+---
+
+## TL;DR
+
+> _Fill in after running the evaluation._
+
+| Request type | Recommendation | Auto-handled | Accuracy on auto-handled | Main failure mode |
+|---|---|---|---|---|
+| Address change | TBD | TBD | TBD | TBD |
+| Proof of insurance | TBD | TBD | TBD | TBD |
+| Vehicle remove | TBD | TBD | TBD | TBD |
+| Vehicle add | TBD | TBD | TBD | TBD |
+| Billing | TBD | TBD | TBD | TBD |
+| Cancellation | TBD | TBD | TBD | TBD |
+| Claim status | TBD | TBD | TBD | TBD |
+
+![Tradeoff curve: share of emails auto-handled vs. accuracy](reports/tradeoff_curve.png)
+
+Full recommendation: [`memo/MEMO.md`](memo/MEMO.md)
+
+---
+
+## The problem
+
+Insurers receive large volumes of servicing email: add a car, send proof of insurance to a lender, change an address, cancel, ask about a bill, check on a claim. Today people read each one, work out what is being asked, gather the details, and either complete the task or route it.
+
+This agent does the reading and deciding. Its output is a **work ticket**: what the customer wants, the extracted details, what is missing, the action the procedure calls for, and whether it is safe to handle automatically.
+
+Executing the ticket (logging into a policy system, making the change, replying to the customer) is out of scope.
+
+---
+
+## Pipeline
+
+```
+email
+  │
+  ├─ Stage 1 (LLM)   split + classify
+  │                  → requests[] with type and source span
+  │                  → policy_number, sender_role, flags, inferred_line_of_business
+  │
+  ├─ Lookup (code)   fake policy database, keyed by policy_number
+  │                  → line_of_business, status, vehicles/property, lienholder, open claims
+  │
+  ├─ Stage 2 (LLM)   extract fields, one call per request, type-specific schema
+  │
+  └─ Stage 3 (code)  rulebook
+                     → action, missing_fields, route (auto | review | human)
+```
+
+Design choices:
+
+- **The LLM reads; code decides.** Applying the procedure is deterministic and auditable. The model only handles the messy language.
+- **Email facts vs. system facts.** Whatever the customer wrote is extracted from the email. Whatever the insurer already knows (line of business, open claims, lienholders) comes from the policy lookup.
+- **Errors are traceable to a stage.** A wrong ticket can be traced to a misclassified request, a wrong field, or a failed lookup.
+- **Confidence comes from agreement.** Each email is run k=5 times, and confidence is how often the runs agree. The model is never asked how sure it is.
+
+---
+
+## Data
+
+Generated in this order, because each step depends on the previous one:
+
+1. **Policies:** a fake policy database (`data/policies.jsonl`)
+2. **Records:** structured email records that each point to a policy (`data/records.jsonl`). These are the answer key.
+3. **Rulebook labels:** the correct action for each request, computed from record + policy by `rules.py`
+4. **Emails:** an LLM writes a messy email from each record (`data/emails.jsonl`)
+5. **Validation:** code checks that every field value that should appear in the email actually does. Failures are regenerated.
+6. **Hand-written hard set:** about 30 emails written by hand (`data/handwritten/`), reported separately
+
+Because labels come from the record and not from an LLM labeling emails afterward, the answer key is correct by construction, provided step 5 passes.
+
+---
+
+## Schema
+
+Fields are listed in the order they're generated or extracted. **Bold** fields are required for that request type; the rest are optional.
+
+### 1. Policy record (system of record)
+
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | `policy_number` | str | Format `PA-#######` (auto) or `HO-#######` (home) |
+| 2 | `line_of_business` | enum | `personal_auto`, `homeowners` |
+| 3 | `status` | enum | `active`, `pending_cancellation`, `cancelled`, `lapsed` |
+| 4 | `named_insured` | str | Person on the policy |
+| 5 | `term_start` | date | ISO `YYYY-MM-DD` |
+| 6 | `term_end` | date | |
+| 7 | `mailing_address` | Address | `{street, city, state, zip}` |
+| 8 | `vehicles[]` | list | Auto only: `{vehicle_id, year, make, model, vin, garaging_address, coverage, lienholder}` |
+| 9 | `drivers[]` | list | Auto only: `{name, relationship}` |
+| 10 | `property_address` | Address | Home only |
+| 11 | `mortgagee` | obj \| null | Home only: `{name, loan_number}` |
+| 12 | `billing` | obj | `{payment_plan, autopay, next_due_date, premium_amount, past_due}` |
+| 13 | `open_claims[]` | list | `{claim_number, date_of_loss, loss_type, status, adjuster_name}` |
+
+`coverage` enum: `liability_only`, `full` (liability + comprehensive + collision).
+
+### 2. Email record: envelope (one per email)
+
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | `email_id` | str | |
+| 2 | `received_date` | date | Needed to resolve "this Saturday", "next week" |
+| 3 | `sender_email` | str | |
+| 4 | `sender_role` | enum | `insured`, `agent_broker`, `lienholder`, `third_party` |
+| 5 | `policy_number` | str \| null | Normalized ground truth; null if not in email |
+| 6 | `policy_number_as_written` | str \| null | e.g. `"PA4417092 i think"`, used by the generator |
+| 7 | `flags[]` | list[enum] | `attorney_mentioned`, `doi_complaint`, `injury`, `urgent_deadline` |
+| 8 | `requests[]` | list | One or more requests, see below |
+| 9 | `source` | enum | `generated`, `handwritten` |
+| 10 | `noise[]` | list[str] | Generation metadata for slicing results: `quoted_thread`, `typo_policy_number`, `relative_date`, `signature_block`, `off_topic` |
+
+### 3. Requests (one schema per type)
+
+Every request starts with `request_id` and `type`.
+
+**`vehicle_add`**
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | **`year`** | int | |
+| 2 | **`make`** | str | |
+| 3 | **`model`** | str | |
+| 4 | **`vin`** | str | 17 chars, no I/O/Q |
+| 5 | **`effective_date`** | date | |
+| 6 | `coverage_requested` | enum | `liability_only`, `full`, `same_as_existing` |
+| 7 | `lienholder` | str \| null | Financed or leased |
+| 8 | `primary_driver` | str | |
+| 9 | `usage` | enum | `commute`, `pleasure`, `business` |
+| 10 | `garaging_address` | Address | If different from mailing |
+
+**`vehicle_remove`**
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | **`vehicle_ref`** | str | VIN, or year/make/model description |
+| 2 | **`effective_date`** | date | Often in the past |
+| 3 | `reason` | enum | `sold`, `totaled`, `traded_in`, `other` |
+
+**`proof_of_insurance`**
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | **`document_type`** | enum | `id_card`, `dec_page`, `eoi` |
+| 2 | **`recipient_name`** | str | Can be the insured themself |
+| 3 | **`recipient_contact`** | str | Email or mailing address |
+| 4 | `loan_number` | str | For EOI to a lender; don't confuse with policy number |
+| 5 | `deadline` | date | |
+| 6 | `additional_insured_requested` | bool | True → escalate (coverage change, not paperwork) |
+
+**`address_change`**
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | **`new_address`** | Address | |
+| 2 | **`address_type`** | enum | `mailing`, `garaging`, `residence` |
+| 3 | `move_date` | date | |
+
+**`cancellation`**
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | **`initiated_by`** | enum | `insured_request`, `nonrenewal_inquiry` |
+| 2 | **`requested_cancel_date`** | date | Required if `insured_request` |
+| 3 | `reason` | enum | `switched_carrier`, `sold_vehicle`, `moved`, `cost`, `other` |
+| 4 | `refund_method` | enum | `check`, `original_payment`, `unspecified` |
+
+**`billing`**
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | **`billing_issue`** | enum | `premium_change_inquiry`, `payment_failed`, `refund_status`, `change_payment_plan`, `autopay` |
+| 2 | `amount_referenced` | float | |
+| 3 | `due_date` | date | |
+| 4 | `invoice_number` | str | |
+
+**`claim_status`**
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | **`is_new_loss`** | bool | True → this is a first notice of loss, not a status check |
+| 2 | **`claim_number`** | str | Required unless `is_new_loss` |
+| 3 | `date_of_loss` | date | |
+| 4 | `loss_type` | enum | `collision`, `theft`, `water`, `hail`, `fire`, `other` |
+| 5 | `claimant_role` | enum | `insured`, `third_party` |
+| 6 | `ask` | enum | `status`, `payment_timing`, `rental_car`, `submit_documents` |
+
+### 4. Agent output: the work ticket
+
+From the LLM (stages 1–2), in this order:
+
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 1 | `email_id` | str | |
+| 2 | `policy_number` | str \| null | Normalized |
+| 3 | `inferred_line_of_business` | enum \| null | From content; cross-checked against lookup |
+| 4 | `sender_role` | enum | |
+| 5 | `flags[]` | list | |
+| 6 | `requests[]` | list | Each: `{type, source_span, fields, missing_fields}` |
+
+Added by code (lookup + stage 3):
+
+| # | Field | Type | Notes |
+|---|---|---|---|
+| 7 | `lookup_status` | enum | `found`, `not_found`, `lob_mismatch` |
+| 8 | `action` | enum | Per request, see action set |
+| 9 | `action_args` | obj | e.g. `{"fields": ["vin"]}` |
+| 10 | `reasons[]` | list[str] | Which rules fired |
+| 11 | `confidence` | float | Agreement across k=5 runs |
+| 12 | `route` | enum | `auto`, `review`, `human`, set by confidence threshold + rules |
+
+### 5. Action set (fixed)
+
+| Action | Meaning |
+|---|---|
+| `process_endorsement` | Make the vehicle add/remove |
+| `issue_document` | Send ID card, dec page, or EOI |
+| `update_address` | Change mailing address |
+| `rerate_and_update` | Change garaging address, re-price |
+| `process_cancellation` | Cancel on the requested date |
+| `reply_with_info` | Answer a billing or non-renewal question |
+| `lookup_claim` | Pull claim status and reply |
+| `route_to_fnol` | New loss → claims intake |
+| `request_info` | Ask the customer for `action_args.fields` |
+| `escalate` | Human required; `action_args.reason` says why |
+
+---
+
+## Rulebook (excerpt)
+
+Rules run in order; the first match wins. Full rules: `src/rules.py`.
+
+**Global**
+- Any `flags[]` (attorney, DOI complaint, injury) → `escalate`
+- `lookup_status != found` → `request_info(policy_number)`
+- `sender_role == third_party` and request is not `claim_status` → `escalate(third_party)`
+- Policy `status` is `cancelled` or `lapsed` → `escalate(inactive_policy)`
+
+**By type**
+- `vehicle_add`: missing required field → `request_info`. `usage == business` → `escalate`. Lienholder present and coverage resolves to `liability_only` → `request_info(coverage_confirmation)`. Otherwise `process_endorsement`.
+- `vehicle_remove`: vehicle not on policy → `request_info(vehicle_ref)`. More than 30 days backdated → `escalate`. Otherwise `process_endorsement`.
+- `proof_of_insurance`: `additional_insured_requested` → `escalate`. Otherwise `issue_document`.
+- `address_change`: `mailing` → `update_address`. `garaging` → `rerate_and_update`. Homeowners `residence` → `escalate(new_risk)`.
+- `cancellation`: open claim → `escalate`. Backdated → `escalate`. `nonrenewal_inquiry` → `reply_with_info`. Otherwise `process_cancellation`; notify the lienholder if there is one.
+- `billing`: `payment_failed` → `reply_with_info` + `urgent_deadline`. Otherwise `reply_with_info`.
+- `claim_status`: `is_new_loss` → `route_to_fnol`. Missing claim number → `request_info`. Otherwise `lookup_claim`.
+
+---
+
+## Evaluation
+
+**Splits:** `calibration` (pick routing thresholds) and `test` (report numbers). The hand-written hard set is reported separately and never used for tuning.
+
+**1. Accuracy:** deterministic comparison against the record, no LLM judge.
+- Request detection: precision / recall over the set of `(type)` per email
+- Request type: accuracy + confusion matrix
+- Fields: accuracy per field after normalization (dates, VIN case, address parts)
+- Missing-field handling: guessing a value when the record says it's absent counts as an error
+- Action: exact match on `(action, action_args)`
+- Errors attributed by stage: classify / lookup / extract / rules
+
+**2. Confidence:** does confidence predict correctness?
+- Per request: share of the 5 runs that agree on `(type, action, required fields)`. Per email: the minimum across its requests.
+- Reliability plot + expected calibration error (ECE)
+- **Tradeoff curve:** sort by confidence, plot share auto-handled vs. accuracy on that share
+- All per-type numbers reported with 95% bootstrap intervals and sample sizes
+
+**3. Slices:** accuracy by `noise[]` tag, by number of requests per email, and generated vs. hand-written.
+
+**Optional comparison:** a single LLM call that picks the action end to end vs. the staged pipeline, on the same test set.
+
+---
+
+## Repo layout
+
+```
+data/
+  policies.jsonl
+  records.jsonl
+  emails.jsonl
+  handwritten/
+src/
+  schema.py            # Pydantic models for everything above
+  generate_policies.py
+  generate_records.py
+  write_emails.py      # LLM writes emails from records
+  validate_emails.py   # field-presence check, regenerate failures
+  lookup.py
+  rules.py
+  agent/
+    classify.py        # stage 1
+    extract.py         # stage 2
+    run.py             # full pipeline, k runs
+  eval/
+    score.py
+    confidence.py
+    report.py          # tables, plots, failure gallery
+tests/
+  golden/              # small fixed set of emails + expected tickets
+  test_rules.py        # rulebook unit tests, no LLM
+  test_golden.py       # pipeline vs. golden set, fails below threshold
+memo/
+  MEMO.md
+reports/
+.github/workflows/eval.yml
+```
+
+---
+
+## Running it
+
+```bash
+pip install -r requirements.txt
+export LLM_API_KEY=...          # cheap model; spend capped in config.yaml
+
+python -m src.generate_policies --n 300
+python -m src.generate_records --n 600
+python -m src.write_emails
+python -m src.validate_emails
+python -m src.agent.run --split test --k 5
+python -m src.eval.report
+```
+
+## CI
+
+`.github/workflows/eval.yml` runs on every push:
+- `test_rules.py`: rulebook unit tests (no API calls)
+- `test_golden.py`: the pipeline on the golden set; fails if action accuracy drops below the threshold in `config.yaml`
+
+---
+
+## Failure gallery
+
+> _Fill in with 5–8 real failures: the email excerpt, what the agent did, what was correct, and which stage failed._
+
+---
+
+## What this doesn't show
+
+- **Synthetic data.** The emails were written by an LLM from records I designed. Real customer email is messier and more varied, and these numbers would not transfer directly.
+- **Planted difficulty.** I chose what makes an email hard. Real failure modes will include ones I didn't think of.
+- **Generator bias.** The model that wrote the emails may phrase things in ways the agent model finds easy.
+- **A simplified procedure.** The rulebook is a plausible sketch, not any insurer's actual procedures. Real procedures vary by carrier, state, and product.
+- **No execution.** The agent produces tickets; it doesn't update a policy system or reply to anyone.
+- **Small samples per type.** See the intervals in the report before trusting any single number.
+
+## Questions I'd ask a customer's operations team before launch
+
+1. Which request types have the most volume, and which errors are most costly?
+2. What are the written procedures, and where do experienced staff deviate from them?
+3. How far back can a change be dated before it needs approval?
+4. What should happen when the policy number can't be matched?
+5. What review capacity exists for tickets routed to `review`?
+6. Can we get a sample of real, de-identified emails to re-run this evaluation on?
