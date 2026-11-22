@@ -20,6 +20,7 @@ from openai import OpenAI
 from pydantic import BaseModel
 
 from src.config import load_config, resolve_path
+from src.llm import call_structured, make_openrouter_client
 from src.schema import EmailRecord, Flag, GeneratedEmail, NoiseTag, RequestBase
 
 
@@ -108,36 +109,23 @@ def call_gemini(client: genai.Client, model: str, prompt: str) -> str:
     return response.text
 
 
-def call_openrouter(client: OpenAI, model: str, prompt: str) -> str:
-    schema = EmailDraft.model_json_schema()
-    schema["additionalProperties"] = False  # required by OpenAI structured-outputs strict mode
-    response = client.chat.completions.create(
-        model=model,
-        messages=[{"role": "user", "content": prompt}],
-        response_format={
-            "type": "json_schema",
-            "json_schema": {"name": "email_draft", "schema": schema, "strict": True},
-        },
-    )
-    content = response.choices[0].message.content
-    if not content:
-        raise RuntimeError("OpenRouter returned no content")
-    return content
-
-
 def write_one_email(
     client: genai.Client | OpenAI, provider: str, model: str, record: EmailRecord, max_retries: int
 ) -> GeneratedEmail:
     prompt = build_prompt(record)
+
+    if provider == "openrouter":
+        # call_structured handles its own retry/backoff and strict-schema fixup.
+        draft = call_structured(client, model, prompt, EmailDraft, "email_draft", max_retries)
+        return GeneratedEmail(email_id=record.email_id, subject=draft.subject, body=draft.body)
+
+    if provider != "gemini":
+        raise ValueError(f"unknown email_writer.provider: {provider!r}")
+
     last_error: Exception | None = None
     for attempt in range(max_retries):
         try:
-            if provider == "gemini":
-                text = call_gemini(client, model, prompt)
-            elif provider == "openrouter":
-                text = call_openrouter(client, model, prompt)
-            else:
-                raise ValueError(f"unknown email_writer.provider: {provider!r}")
+            text = call_gemini(client, model, prompt)
             draft = EmailDraft.model_validate_json(text)
             return GeneratedEmail(email_id=record.email_id, subject=draft.subject, body=draft.body)
         except Exception as e:  # rate limits, transient API errors, malformed output
@@ -171,13 +159,9 @@ def main() -> None:
             raise SystemExit("GEMINI_API_KEY is not set. Add it to .env before running this step.")
         client: genai.Client | OpenAI = genai.Client(api_key=api_key)
     elif provider == "openrouter":
-        api_key = os.environ.get("OPENROUTER_API_KEY")
-        if not api_key:
-            raise SystemExit("OPENROUTER_API_KEY is not set. Add it to .env before running this step.")
-        client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key)
+        client = make_openrouter_client()
     else:
         raise SystemExit(f"unknown email_writer.provider in config.yaml: {provider!r}")
-
 
     max_retries = ew_config.get("max_retries", 3)
     rpm = ew_config.get("requests_per_minute", 10)
