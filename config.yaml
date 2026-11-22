@@ -21,6 +21,19 @@ email_writer:
   max_retries: 3
   requests_per_minute: 60
 
+agent:
+  # gpt-4o-mini was tried first (same as email_writer) but compare_stage1_models.py
+  # showed it confidently wrong, not just inaccurate: on a 20-email/k=5 sample,
+  # 73% flags accuracy vs. 96% self-agreement confidence (a 23-point gap) and a
+  # 27% urgent_deadline false-positive rate, undermining the confidence->routing
+  # safety argument. claude-haiku-4.5 on the same sample: 93% accuracy, a 5-point
+  # confidence gap, 7% false-positive rate, 0% oversplit rate. Cost difference is
+  # a few dollars at most at this project's scale -- not worth trading for a
+  # miscalibrated confidence signal.
+  provider: openrouter
+  model: anthropic/claude-haiku-4.5
+  max_retries: 3
+
 paths:
   policies: data/policies.jsonl
   records: data/records.jsonl
