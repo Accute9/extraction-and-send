@@ -117,7 +117,7 @@ def write_one_email(
     if provider == "openrouter":
         # call_structured handles its own retry/backoff and strict-schema fixup.
         draft = call_structured(client, model, prompt, EmailDraft, "email_draft", max_retries)
-        return GeneratedEmail(email_id=record.email_id, subject=draft.subject, body=draft.body)
+        return GeneratedEmail(email_id=record.email_id, received_date=record.received_date, subject=draft.subject, body=draft.body)
 
     if provider != "gemini":
         raise ValueError(f"unknown email_writer.provider: {provider!r}")
@@ -127,7 +127,7 @@ def write_one_email(
         try:
             text = call_gemini(client, model, prompt)
             draft = EmailDraft.model_validate_json(text)
-            return GeneratedEmail(email_id=record.email_id, subject=draft.subject, body=draft.body)
+            return GeneratedEmail(email_id=record.email_id, received_date=record.received_date, subject=draft.subject, body=draft.body)
         except Exception as e:  # rate limits, transient API errors, malformed output
             last_error = e
             time.sleep(2**attempt)

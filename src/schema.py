@@ -378,6 +378,16 @@ AnyRequest = Annotated[
     Field(discriminator="type"),
 ]
 
+REQUEST_TYPE_MODELS: dict[RequestType, type[RequestBase]] = {
+    RequestType.vehicle_add: VehicleAddRequest,
+    RequestType.vehicle_remove: VehicleRemoveRequest,
+    RequestType.proof_of_insurance: ProofOfInsuranceRequest,
+    RequestType.address_change: AddressChangeRequest,
+    RequestType.cancellation: CancellationRequest,
+    RequestType.billing: BillingRequest,
+    RequestType.claim_status: ClaimStatusRequest,
+}
+
 
 # ---------------------------------------------------------------------------
 # Email record: envelope (one per email) -- this + requests is the answer key
@@ -405,6 +415,11 @@ class EmailRecord(BaseModel):
 
 class GeneratedEmail(BaseModel):
     email_id: str
+    # Envelope metadata, not body content -- a real inbox always knows an
+    # email's received timestamp independent of what's written in it. Needed
+    # so Stage 2 can resolve dates the customer wrote without a year (e.g.
+    # "October 7th") against the correct absolute year instead of guessing.
+    received_date: date
     subject: str
     body: str
 
@@ -420,6 +435,14 @@ class TicketRequest(BaseModel):
     fields: dict
     missing_fields: list[str] = Field(default_factory=list)
 
+    # rules.py decides these per request, not per email -- a single email
+    # can bundle a clean auto-approvable ask with one that needs escalation.
+    action: Action
+    action_args: dict = Field(default_factory=dict)
+    reasons: list[str] = Field(default_factory=list)
+    confidence: float
+    route: Route
+
 
 class Ticket(BaseModel):
     email_id: str
@@ -430,8 +453,7 @@ class Ticket(BaseModel):
     requests: list[TicketRequest] = Field(default_factory=list)
 
     lookup_status: LookupStatus
-    action: Action
-    action_args: dict = Field(default_factory=dict)
-    reasons: list[str] = Field(default_factory=list)
+    # Email-level rollups of the per-request values above: confidence is the
+    # minimum across requests, route is the worst case (human > review > auto).
     confidence: float
     route: Route
