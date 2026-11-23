@@ -537,12 +537,13 @@ SCENARIOS: list[Scenario] = [
 
 
 def maybe_typo(rng: random.Random, policy_number: str) -> tuple[str, NoiseTag | None]:
+    # Cosmetic corruption only (case, dash, hedging) -- never a digit. A real
+    # exact-match lookup can't resolve a digit that's actually wrong, which
+    # would make the ground truth's "lookup_status: found" assumption
+    # unachievable by any agent, however good. The genuinely-unresolvable
+    # case is already covered separately by the global_not_found scenario.
     if rng.random() < 0.2:
-        chars = list(policy_number)
-        i = rng.randrange(len(chars))
-        if chars[i].isdigit():
-            chars[i] = rng.choice("0123456789")
-        corrupted = "".join(chars)
+        corrupted = policy_number.lower().replace("-", "")
         suffix = rng.choice([" i think", ", not sure", ""])
         return corrupted + suffix, NoiseTag.typo_policy_number
     return policy_number, None

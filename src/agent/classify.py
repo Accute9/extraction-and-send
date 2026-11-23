@@ -57,8 +57,11 @@ Email:
 ---
 
 Extract:
-- policy_number: the policy number, normalized (e.g. "pa 1234567, i think" -> "PA-1234567"). Null if the
-  customer never mentions one.
+- policy_number: the policy number, normalized -- uppercase, with a dash after the 2-letter prefix (e.g.
+  "pa1234567, i think" -> "PA-1234567"). Only fix formatting/case; never change a digit the customer
+  actually wrote, even if it looks like it might be a typo -- you can't know that, and guessing a
+  "corrected" digit would be worse than passing through what they actually said. Null if the customer
+  never mentions one.
 - policy_number_as_written: the policy number exactly as the customer wrote it, typos and hedges like
   "i think" included verbatim. Null if not mentioned.
 - sender_role: "insured" (the policyholder), "agent_broker", "lienholder" (a lender/finance company), or
