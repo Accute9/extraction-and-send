@@ -30,9 +30,18 @@ agent:
   # confidence gap, 7% false-positive rate, 0% oversplit rate. Cost difference is
   # a few dollars at most at this project's scale -- not worth trading for a
   # miscalibrated confidence signal.
+  # compare_stage2_models.py (extract.py) confirms the same choice, smaller gap:
+  # gpt-4o-mini 91% field accuracy / 20% hallucination rate / 8-point confidence
+  # gap; claude-haiku-4.5 97% / 7% / 3-point gap. One model for both stages.
   provider: openrouter
   model: anthropic/claude-haiku-4.5
   max_retries: 3
+
+routing:
+  k: 5
+  # Placeholder until the calibration split can actually tune this -- not
+  # a considered number yet.
+  confidence_threshold: 0.8
 
 paths:
   policies: data/policies.jsonl
