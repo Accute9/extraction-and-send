@@ -1,0 +1,75 @@
+{
+  "n_points": 42,
+  "ece": 0.15476190476190477,
+  "reliability_bins": [
+    {
+      "range": [
+        0.0,
+        0.2
+      ],
+      "n": 1,
+      "avg_confidence": 0.0,
+      "accuracy": 0.0
+    },
+    {
+      "range": [
+        0.2,
+        0.4
+      ],
+      "n": 0,
+      "avg_confidence": null,
+      "accuracy": null
+    },
+    {
+      "range": [
+        0.4,
+        0.6
+      ],
+      "n": 1,
+      "avg_confidence": 0.5,
+      "accuracy": 1.0
+    },
+    {
+      "range": [
+        0.6,
+        0.8
+      ],
+      "n": 0,
+      "avg_confidence": null,
+      "accuracy": null
+    },
+    {
+      "range": [
+        0.8,
+        1.0
+      ],
+      "n": 40,
+      "avg_confidence": 1.0,
+      "accuracy": 0.85
+    }
+  ],
+  "tradeoff_curve": [
+    {
+      "threshold": 1.0,
+      "share_auto": 0.9523809523809523,
+      "accuracy_on_auto": 0.85
+    },
+    {
+      "threshold": 0.5,
+      "share_auto": 0.9761904761904762,
+      "accuracy_on_auto": 0.8536585365853658
+    },
+    {
+      "threshold": 0.0,
+      "share_auto": 1.0,
+      "accuracy_on_auto": 0.8333333333333334
+    }
+  ],
+  "target_accuracy": 0.95,
+  "recommended_threshold": {
+    "threshold": 1.0,
+    "share_auto": 0.0,
+    "accuracy_on_auto": null,
+    "met_target": false
+  }
+}

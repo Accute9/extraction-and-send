@@ -1,0 +1,88 @@
+{
+  "n_emails": 20,
+  "n_requests": 21,
+  "lookup_status_accuracy": 1.0,
+  "action_accuracy": 0.8571428571428571,
+  "confidence_min": 0.0,
+  "confidence_max": 1.0,
+  "confidence_avg": 0.9375,
+  "mismatches": [
+    {
+      "email_id": "E00009",
+      "type": "billing",
+      "kind": "action_mismatch",
+      "predicted_action": "escalate",
+      "true_action": "reply_with_info",
+      "predicted_fields": {
+        "billing_issue": "payment_failed",
+        "amount_referenced": 242.04,
+        "due_date": "2026-10-31",
+        "invoice_number": null
+      },
+      "true_fields": {
+        "billing_issue": "BillingIssue.payment_failed",
+        "amount_referenced": "242.04",
+        "due_date": "2026-10-31",
+        "invoice_number": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I received a notification saying that my payment for policy PA-0000094 didn't go through. It's for $242.04 and I'm supposed to pay it by October 31st. I'm not sure what happened, but I want to make sure it gets fixed as soon as possible since I really don't want to lapse in coverage or anything.",
+      "true_reasons": [
+        "billing: clean",
+        "billing: payment_failed (urgent)"
+      ]
+    },
+    {
+      "email_id": "E00011",
+      "type": "claim_status",
+      "kind": "action_mismatch",
+      "predicted_action": "lookup_claim",
+      "true_action": "request_info",
+      "predicted_fields": {
+        "is_new_loss": false,
+        "claim_number": "PA-0000294",
+        "date_of_loss": null,
+        "loss_type": null,
+        "claimant_role": "insured",
+        "ask": "status"
+      },
+      "true_fields": {
+        "is_new_loss": "False",
+        "claim_number": "None",
+        "date_of_loss": "None",
+        "loss_type": "None",
+        "claimant_role": "None",
+        "ask": "ClaimAsk.status"
+      },
+      "confidence": 0.0,
+      "source_span": "I just wanted to check in on my claim status for policy PA-0000294. I don't remember the last update, and I'd love to know where things stand with it.",
+      "true_reasons": [
+        "claim_status: missing claim_number"
+      ]
+    },
+    {
+      "email_id": "E00012",
+      "type": "cancellation",
+      "kind": "action_mismatch",
+      "predicted_action": "request_info",
+      "true_action": "reply_with_info",
+      "predicted_fields": {
+        "initiated_by": "insured_request",
+        "requested_cancel_date": null,
+        "reason": null,
+        "refund_method": null
+      },
+      "true_fields": {
+        "initiated_by": "InitiatedBy.nonrenewal_inquiry",
+        "requested_cancel_date": "None",
+        "reason": "None",
+        "refund_method": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I need to cancel my policy (ho0000108) since I'm not gonna renew it this year",
+      "true_reasons": [
+        "cancellation: nonrenewal inquiry"
+      ]
+    }
+  ]
+}
