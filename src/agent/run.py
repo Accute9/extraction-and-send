@@ -16,11 +16,21 @@ more than one of the same type. In this project's actual generated data
 (one request per email, by generator design) this is almost always
 trivial; the heuristic mainly covers the agent's own classification
 instability, not the data's.
+
+Confidence is NOT self-agreement alone. A --limit 20 sample showed the
+model hallucinate a field (copying the policy number into claim_number)
+identically across all 5 reruns -- confidence 1.0, wrong anyway. Self-
+agreement only catches genuine uncertainty, not a consistent mistake. So
+a second signal, "grounding" (see GROUNDED_FIELDS / check_grounding),
+checks that extraction-only fields with no other validation actually
+appear in the email text; a grounding failure floors confidence to 0.0
+regardless of how consistently the model agreed with itself.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 from collections import Counter
 
 from openai import OpenAI
@@ -28,6 +38,7 @@ from openai import OpenAI
 from src.agent.classify import ClassifyOutput, DetectedRequest, classify_email, load_emails
 from src.agent.extract import extract_request
 from src.config import load_config, resolve_path
+from src.eval.split import split_for
 from src.llm import make_openrouter_client
 from src.lookup import PolicyIndex
 from src.rules import RuleResult, apply_rules
@@ -38,11 +49,53 @@ from src.schema import (
     LookupStatus,
     Policy,
     RequestBase,
+    RequestType,
     Route,
     Source,
     Ticket,
     TicketRequest,
 )
+
+# Fields worth a grounding check: free-form IDs the model can only get right
+# by reading them off the email, never by inference. Fields like `reason` or
+# `ask` (picked from a closed enum) aren't here -- there's no "evidence span"
+# for a classification, only for a copied value.
+GROUNDED_FIELDS: dict[RequestType, tuple[str, ...]] = {
+    RequestType.claim_status: ("claim_number",),
+    RequestType.vehicle_add: ("vin",),
+    RequestType.proof_of_insurance: ("loan_number",),
+    RequestType.billing: ("invoice_number",),
+}
+
+
+def _normalize(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def check_grounding(extracted: RequestBase, email_text: str, policy_number: str | None) -> list[str]:
+    """Return the names of fields that look hallucinated rather than read off the email.
+
+    Two checks, both cheap and specific to the failure actually observed:
+    1. The value never appears in the email text at all (a pure invention).
+    2. The value equals the policy number -- the one observed hallucination
+       (claim_number copied from policy_number) passes check 1 since the
+       policy number IS in the text, just not as a claim number.
+    """
+    fields = GROUNDED_FIELDS.get(extracted.type, ())
+    norm_text = _normalize(email_text)
+    norm_policy = _normalize(policy_number) if policy_number else None
+
+    ungrounded = []
+    for field in fields:
+        value = getattr(extracted, field, None)
+        if not value:
+            continue
+        norm_value = _normalize(str(value))
+        if norm_policy and norm_value == norm_policy:
+            ungrounded.append(field)
+        elif norm_value not in norm_text:
+            ungrounded.append(field)
+    return ungrounded
 
 
 def load_policies(path) -> list[Policy]:
@@ -56,10 +109,13 @@ def load_policies(path) -> list[Policy]:
 class RunRequest:
     """One request's outcome from a single pipeline run (not yet confidence-scored)."""
 
-    def __init__(self, detected: DetectedRequest, extracted: RequestBase, rule_result: RuleResult):
+    def __init__(
+        self, detected: DetectedRequest, extracted: RequestBase, rule_result: RuleResult, ungrounded_fields: list[str]
+    ):
         self.detected = detected
         self.extracted = extracted
         self.rule_result = rule_result
+        self.ungrounded_fields = ungrounded_fields
 
     def signature(self) -> tuple:
         return (self.detected.type.value, self.rule_result.action.value, tuple(sorted(self.extracted.missing_fields())))
@@ -102,7 +158,8 @@ def run_once(
         )
         rule_policy = policy if lookup_status == LookupStatus.found else None
         result = apply_rules(pseudo_record, extracted, rule_policy, lookup_status)
-        outcomes.append(RunRequest(detected, extracted, result))
+        ungrounded = check_grounding(extracted, text, classify_result.policy_number)
+        outcomes.append(RunRequest(detected, extracted, result, ungrounded))
 
     return classify_result, outcomes
 
@@ -151,6 +208,13 @@ def build_ticket(
     ticket_requests: list[TicketRequest] = []
     for outcome in canonical_outcomes:
         confidence = compute_confidence(outcome, other_runs)
+        reasons = list(outcome.rule_result.reasons)
+        if outcome.ungrounded_fields:
+            # A field the model can only get right by reading it off the email,
+            # not by inference, that doesn't actually appear there -- floor
+            # confidence regardless of self-agreement (see module docstring).
+            confidence = 0.0
+            reasons.append(f"confidence floored: ungrounded field(s) {outcome.ungrounded_fields}")
         route = route_for(outcome.rule_result.action, confidence, threshold)
         ticket_requests.append(
             TicketRequest(
@@ -160,7 +224,7 @@ def build_ticket(
                 missing_fields=outcome.extracted.missing_fields(),
                 action=outcome.rule_result.action,
                 action_args=outcome.rule_result.action_args,
-                reasons=outcome.rule_result.reasons,
+                reasons=reasons,
                 confidence=confidence,
                 route=route,
             )
@@ -223,6 +287,10 @@ def main() -> None:
     config = load_config()
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=5, help="number of emails to run (smoke test)")
+    parser.add_argument("--out", type=str, default=None, help="write tickets as JSONL to this path")
+    parser.add_argument(
+        "--split", choices=["calibration", "test"], default=None, help="only run emails in this split"
+    )
     args = parser.parse_args()
 
     client = make_openrouter_client()
@@ -233,13 +301,24 @@ def main() -> None:
     threshold = config["routing"]["confidence_threshold"]
 
     policy_index = PolicyIndex(load_policies(resolve_path(config, "policies")))
-    emails = load_emails(resolve_path(config, "emails"))[: args.limit]
+    emails = load_emails(resolve_path(config, "emails"))
+    if args.split:
+        seed = config["seed"]
+        emails = [e for e in emails if split_for(e.email_id, seed) == args.split]
+    emails = emails[: args.limit]
 
-    for email in emails:
-        ticket = process_email(client, model, email, policy_index, k, threshold, max_retries)
-        print(f"=== {email.email_id} ===")
-        print(ticket.model_dump_json(indent=2))
-        print()
+    out_f = open(args.out, "w", encoding="utf-8") if args.out else None
+    try:
+        for email in emails:
+            ticket = process_email(client, model, email, policy_index, k, threshold, max_retries)
+            print(f"=== {email.email_id} ===")
+            print(ticket.model_dump_json(indent=2))
+            print()
+            if out_f:
+                out_f.write(ticket.model_dump_json() + "\n")
+    finally:
+        if out_f:
+            out_f.close()
 
 
 if __name__ == "__main__":
