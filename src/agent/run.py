@@ -25,6 +25,13 @@ a second signal, "grounding" (see GROUNDED_FIELDS / check_grounding),
 checks that extraction-only fields with no other validation actually
 appear in the email text; a grounding failure floors confidence to 0.0
 regardless of how consistently the model agreed with itself.
+
+Sampling temperature also matters for what self-agreement even measures:
+run 0 (canonical) is greedy (temperature=0.0) so the ticket's content is
+the model's best single answer, while runs 1..k-1 sample at temperature=1.0
+so disagreement reflects real uncertainty rather than re-running the same
+near-deterministic call k times and calling the resulting unanimity
+"confidence."
 """
 
 from __future__ import annotations
@@ -59,17 +66,33 @@ from src.schema import (
 # Fields worth a grounding check: free-form IDs the model can only get right
 # by reading them off the email, never by inference. Fields like `reason` or
 # `ask` (picked from a closed enum) aren't here -- there's no "evidence span"
-# for a classification, only for a copied value.
+# for a classification, only for a copied value. amount_referenced is numeric
+# but normalizes the same way (strips "$"/"," before comparing), so a dollar
+# figure the model invented rather than read is caught the same way.
 GROUNDED_FIELDS: dict[RequestType, tuple[str, ...]] = {
     RequestType.claim_status: ("claim_number",),
     RequestType.vehicle_add: ("vin",),
-    RequestType.proof_of_insurance: ("loan_number",),
-    RequestType.billing: ("invoice_number",),
+    RequestType.vehicle_remove: ("vehicle_ref",),
+    RequestType.proof_of_insurance: ("loan_number", "recipient_contact"),
+    RequestType.billing: ("invoice_number", "amount_referenced"),
 }
 
 
 def _normalize(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def _amount_grounded(value: float, email_text: str) -> bool:
+    # String-normalizing a float is fragile (242.0 vs "$242" -- a trailing
+    # .0 the model adds doesn't mean it invented the number). Instead parse
+    # every number-looking substring in the text and compare numerically.
+    for match in re.findall(r"\d[\d,]*\.?\d*", email_text):
+        try:
+            if abs(float(match.replace(",", "")) - value) < 0.01:
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def check_grounding(extracted: RequestBase, email_text: str, policy_number: str | None) -> list[str]:
@@ -89,6 +112,10 @@ def check_grounding(extracted: RequestBase, email_text: str, policy_number: str 
     for field in fields:
         value = getattr(extracted, field, None)
         if not value:
+            continue
+        if isinstance(value, (int, float)):
+            if not _amount_grounded(float(value), email_text):
+                ungrounded.append(field)
             continue
         norm_value = _normalize(str(value))
         if norm_policy and norm_value == norm_policy:
@@ -122,10 +149,15 @@ class RunRequest:
 
 
 def run_once(
-    client: OpenAI, model: str, email: GeneratedEmail, policy_index: PolicyIndex, max_retries: int
+    client: OpenAI,
+    model: str,
+    email: GeneratedEmail,
+    policy_index: PolicyIndex,
+    max_retries: int,
+    temperature: float | None = None,
 ) -> tuple[ClassifyOutput, list[RunRequest]]:
     text = f"Subject: {email.subject}\n\n{email.body}"
-    classify_result = classify_email(client, model, text, max_retries)
+    classify_result = classify_email(client, model, text, max_retries, temperature)
 
     policy = policy_index.get(classify_result.policy_number)
     lookup_status = policy_index.lookup_status(classify_result.policy_number)
@@ -154,7 +186,7 @@ def run_once(
     for detected in classify_result.requests:
         extracted = extract_request(
             client, model, detected.type, text, detected.source_span, detected.request_id,
-            email.received_date, max_retries,
+            email.received_date, max_retries, temperature,
         )
         rule_policy = policy if lookup_status == LookupStatus.found else None
         result = apply_rules(pseudo_record, extracted, rule_policy, lookup_status)
@@ -258,9 +290,14 @@ def process_email(
     client: OpenAI, model: str, email: GeneratedEmail, policy_index: PolicyIndex, k: int, threshold: int, max_retries: int
 ) -> Ticket:
     runs: list[tuple[ClassifyOutput, list[RunRequest]]] = []
-    for _ in range(k):
+    for i in range(k):
+        # Canonical run (i=0) is greedy -- the ticket's actual content should
+        # be the model's best single answer, not a random sample. The other
+        # k-1 runs sample at a real temperature so agreement reflects genuine
+        # uncertainty instead of replaying the same deterministic call k times.
+        temperature = 0.0 if i == 0 else 1.0
         try:
-            runs.append(run_once(client, model, email, policy_index, max_retries))
+            runs.append(run_once(client, model, email, policy_index, max_retries, temperature))
         except Exception as e:
             print(f"    run failed for {email.email_id}: {e}")
 

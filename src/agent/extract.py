@@ -128,10 +128,13 @@ def extract_request(
     request_id: str,
     received_date,
     max_retries: int = 3,
+    temperature: float | None = None,
 ) -> RequestBase:
     model_cls = REQUEST_TYPE_MODELS[request_type]
     prompt = build_prompt(request_type, email_text, source_span, request_id, received_date)
-    result = call_structured(client, model, prompt, model_cls, f"extract_{request_type.value}", max_retries)
+    result = call_structured(
+        client, model, prompt, model_cls, f"extract_{request_type.value}", max_retries, temperature
+    )
     return result.model_copy(update={"request_id": request_id, "type": request_type})
 
 

@@ -86,9 +86,11 @@ Request type guide:
 """
 
 
-def classify_email(client: OpenAI, model: str, email_text: str, max_retries: int = 3) -> ClassifyOutput:
+def classify_email(
+    client: OpenAI, model: str, email_text: str, max_retries: int = 3, temperature: float | None = None
+) -> ClassifyOutput:
     prompt = build_prompt(email_text)
-    return call_structured(client, model, prompt, ClassifyOutput, "classify_output", max_retries)
+    return call_structured(client, model, prompt, ClassifyOutput, "classify_output", max_retries, temperature)
 
 
 def load_emails(path) -> list[GeneratedEmail]:

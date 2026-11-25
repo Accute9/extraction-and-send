@@ -57,10 +57,12 @@ def call_structured(
     schema_model: type[T],
     schema_name: str,
     max_retries: int = 3,
+    temperature: float | None = None,
 ) -> T:
     last_error: Exception | None = None
     for attempt in range(max_retries):
         try:
+            kwargs = {} if temperature is None else {"temperature": temperature}
             response = client.chat.completions.create(
                 model=model,
                 messages=[{"role": "user", "content": prompt}],
@@ -68,6 +70,7 @@ def call_structured(
                     "type": "json_schema",
                     "json_schema": {"name": schema_name, "schema": strict_json_schema(schema_model), "strict": True},
                 },
+                **kwargs,
             )
             content = response.choices[0].message.content
             if not content:

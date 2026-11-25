@@ -1,0 +1,177 @@
+{
+  "n_emails": 40,
+  "n_requests": 42,
+  "lookup_status_accuracy": 0.975,
+  "action_accuracy": 0.8333333333333334,
+  "confidence_min": 0.0,
+  "confidence_max": 1.0,
+  "confidence_avg": 0.96875,
+  "mismatches": [
+    {
+      "email_id": "E00011",
+      "type": "claim_status",
+      "kind": "action_mismatch",
+      "predicted_action": "lookup_claim",
+      "true_action": "request_info",
+      "predicted_fields": {
+        "is_new_loss": false,
+        "claim_number": "PA-0000294",
+        "date_of_loss": null,
+        "loss_type": null,
+        "claimant_role": "insured",
+        "ask": "status"
+      },
+      "true_fields": {
+        "is_new_loss": "False",
+        "claim_number": "None",
+        "date_of_loss": "None",
+        "loss_type": "None",
+        "claimant_role": "None",
+        "ask": "ClaimAsk.status"
+      },
+      "confidence": 0.0,
+      "source_span": "I just wanted to check in on my claim status for policy PA-0000294. I don't remember the last update, and I'd love to know where things stand with it.",
+      "true_reasons": [
+        "claim_status: missing claim_number"
+      ]
+    },
+    {
+      "email_id": "E00021",
+      "type": "billing",
+      "kind": "action_mismatch",
+      "predicted_action": "escalate",
+      "true_action": "reply_with_info",
+      "predicted_fields": {
+        "billing_issue": "payment_failed",
+        "amount_referenced": 321.08,
+        "due_date": "2026-10-22",
+        "invoice_number": null
+      },
+      "true_fields": {
+        "billing_issue": "BillingIssue.payment_failed",
+        "amount_referenced": "321.08",
+        "due_date": "2026-10-22",
+        "invoice_number": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I just got a notification that my payment for my insurance policy pa0000055 didn't go through, and it's saying I owe $321.08. The payment was supposed to be due by October 22nd, so I'm a bit worried about that. I'm not really sure what went wrong, but I don't want to end up with any late fees or coverage issues.\n\nCan you let me know what I should do next?",
+      "true_reasons": [
+        "billing: clean",
+        "billing: payment_failed (urgent)"
+      ]
+    },
+    {
+      "email_id": "E00024",
+      "type": "claim_status",
+      "kind": "action_mismatch",
+      "predicted_action": "request_info",
+      "true_action": "route_to_fnol",
+      "predicted_fields": {
+        "is_new_loss": true,
+        "claim_number": null,
+        "date_of_loss": "2026-10-28",
+        "loss_type": "water",
+        "claimant_role": "insured",
+        "ask": null
+      },
+      "true_fields": {
+        "is_new_loss": "True",
+        "claim_number": "None",
+        "date_of_loss": "2026-10-28",
+        "loss_type": "LossType.water",
+        "claimant_role": "ClaimantRole.insured",
+        "ask": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I'm reaching out to see if I can get an update on a claim I submitted recently. My policy number is pa0000018 i think, and this is regarding a new loss that happened on October 28th. It was a water damage issue, and I'm really hoping to hear back soon about what the next steps are.",
+      "true_reasons": [
+        "claim_status: new loss"
+      ]
+    },
+    {
+      "email_id": "E00057",
+      "type": "billing",
+      "kind": "action_mismatch",
+      "predicted_action": "escalate",
+      "true_action": "reply_with_info",
+      "predicted_fields": {
+        "billing_issue": "payment_failed",
+        "amount_referenced": 276.91,
+        "due_date": "2026-11-06",
+        "invoice_number": null
+      },
+      "true_fields": {
+        "billing_issue": "BillingIssue.payment_failed",
+        "amount_referenced": "276.91",
+        "due_date": "2026-11-06",
+        "invoice_number": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I'm reaching out because I gotta figure something out regarding my last payment for my policy HO-0000120. I noticed that the payment of $276.91 didn't go through and it's stressing me out a bit since it's due on November 6th.",
+      "true_reasons": [
+        "billing: clean",
+        "billing: payment_failed (urgent)"
+      ]
+    },
+    {
+      "email_id": "E00062",
+      "type": "proof_of_insurance",
+      "kind": "action_mismatch",
+      "predicted_action": "escalate",
+      "true_action": "issue_document",
+      "predicted_fields": {
+        "document_type": "dec_page",
+        "recipient_name": "Meghan Anthony",
+        "recipient_contact": "sheila14@example.org",
+        "loan_number": null,
+        "deadline": "2026-10-09",
+        "additional_insured_requested": false
+      },
+      "true_fields": {
+        "document_type": "DocumentType.dec_page",
+        "recipient_name": "Meghan Anthony",
+        "recipient_contact": "sheila14@example.org",
+        "loan_number": "None",
+        "deadline": "2026-10-09",
+        "additional_insured_requested": "False"
+      },
+      "confidence": 1.0,
+      "source_span": "I need a proof of insurance for Meghan Anthony. Her email is sheila14@example.org. The policy number is PA-0000179, and I would really appreciate it if you could send me the declaration page.",
+      "true_reasons": [
+        "proof_of_insurance: clean"
+      ]
+    },
+    {
+      "email_id": "E00069",
+      "type": "billing",
+      "kind": "request_type_not_in_ground_truth",
+      "predicted_action": "reply_with_info",
+      "true_action": null,
+      "predicted_fields": {
+        "billing_issue": "refund_status",
+        "amount_referenced": null,
+        "due_date": null,
+        "invoice_number": null
+      },
+      "true_fields": null,
+      "confidence": 1.0,
+      "source_span": "I'm not sure about how the refund will work, so I'd appreciate any details you can share with me about that."
+    },
+    {
+      "email_id": "E00073",
+      "type": "billing",
+      "kind": "request_type_not_in_ground_truth",
+      "predicted_action": "reply_with_info",
+      "true_action": null,
+      "predicted_fields": {
+        "billing_issue": "refund_status",
+        "amount_referenced": null,
+        "due_date": null,
+        "invoice_number": null
+      },
+      "true_fields": null,
+      "confidence": 1.0,
+      "source_span": "I'm not sure how the refund will work"
+    }
+  ]
+}
