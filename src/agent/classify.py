@@ -57,11 +57,13 @@ Email:
 ---
 
 Extract:
-- policy_number: the policy number, normalized -- uppercase, with a dash after the 2-letter prefix (e.g.
-  "pa1234567, i think" -> "PA-1234567"). Only fix formatting/case; never change a digit the customer
-  actually wrote, even if it looks like it might be a typo -- you can't know that, and guessing a
-  "corrected" digit would be worse than passing through what they actually said. Null if the customer
-  never mentions one.
+- policy_number: the policy number, normalized -- uppercase, with a dash after the 2-letter prefix,
+  regardless of case, spacing, or a trailing hedge like "i think" / "not sure" / ", i believe" (e.g.
+  "pa1234567, i think" -> "PA-1234567"; "pa0000018 i think" -> "PA-0000018"). The hedge is part of the
+  customer's phrasing, not part of the number -- strip it along with normalizing case/dash. Only fix
+  formatting/case; never change a digit the customer actually wrote, even if it looks like it might be a
+  typo -- you can't know that, and guessing a "corrected" digit would be worse than passing through what
+  they actually said. Null if the customer never mentions one.
 - policy_number_as_written: the policy number exactly as the customer wrote it, typos and hedges like
   "i think" included verbatim. Null if not mentioned.
 - sender_role: "insured" (the policyholder), "agent_broker", "lienholder" (a lender/finance company), or
@@ -77,9 +79,12 @@ Extract:
   house/property). Null if you can't tell.
 - requests: one entry per distinct ask in the email. If the email restates, clarifies, or follows up on the
   SAME underlying ask (e.g. confirming a date it already gave, or adding "let me know if you need anything
-  else"), that is still ONE request, not a second one. For each: a request_id ("r1", "r2", ... in the order
-  they appear), a type (exactly one from the guide below), and source_span -- the exact substring of the
-  email that expresses this request.
+  else"), that is still ONE request, not a second one. In particular, a customer cancelling their policy who
+  also asks how/whether they'll get a refund is NOT asking a second, separate billing question -- refund
+  details are part of what a cancellation resolves (there's a refund_method field on the cancellation
+  itself), so that's still one cancellation request, not a cancellation plus a billing request. For each: a
+  request_id ("r1", "r2", ... in the order they appear), a type (exactly one from the guide below), and
+  source_span -- the exact substring of the email that expresses this request.
 
 Request type guide:
 {REQUEST_TYPE_GUIDE}
