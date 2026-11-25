@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from src.config import load_config, resolve_path
 from src.llm import call_structured, make_openrouter_client
-from src.schema import EmailRecord, Flag, GeneratedEmail, NoiseTag, RequestBase
+from src.schema import EmailRecord, Flag, GeneratedEmail, NoiseTag, RequestBase, SenderRole
 
 
 class EmailDraft(BaseModel):
@@ -43,6 +43,22 @@ NOISE_HINTS = {
     "not as calendar dates.",
     NoiseTag.signature_block: "End with a sign-off / signature block (name, maybe a phone number).",
     NoiseTag.off_topic: "Include one unrelated, rambling aside that has nothing to do with the request.",
+}
+
+# Sender role isn't a fact a customer states in a sentence -- it's who's actually
+# writing, which a reader (or classifier) can only pick up from voice/signature.
+# Without this, "Sender role: lienholder" in the facts list produced emails
+# indistinguishable from an insured or generic third party writing the same
+# request -- there was no way for Stage 1 to recover a role the text never signals.
+SENDER_ROLE_HINTS = {
+    SenderRole.lienholder: "Write as a lender/finance company representative, not the policyholder -- make "
+    "that identity clear in the email itself (e.g. sign off with a company or department name, or mention "
+    "that you hold the loan/lien on this policy), not just by using the word 'lienholder'.",
+    SenderRole.agent_broker: "Write as an insurance agent or broker acting on the customer's behalf, not the "
+    "policyholder themselves -- make that clear (e.g. 'on behalf of my client', or sign off with an agency "
+    "name), not just by using the term 'agent' or 'broker'.",
+    SenderRole.third_party: "Write as someone who is NOT the policyholder (e.g. another driver involved in an "
+    "incident) -- make that clear in how you write, rather than writing in the policyholder's own voice.",
 }
 
 
@@ -72,6 +88,8 @@ def build_prompt(record: EmailRecord) -> str:
     style_hints = [FLAG_HINTS[f] for f in record.flags] + [
         NOISE_HINTS[t] for t in record.noise if t != NoiseTag.typo_policy_number
     ]
+    if record.sender_role in SENDER_ROLE_HINTS:
+        style_hints.append(SENDER_ROLE_HINTS[record.sender_role])
 
     return f"""You are generating a SYNTHETIC training example of a messy customer email to a personal-lines
 insurance company's servicing inbox. This is not a real customer, policy, or company.
