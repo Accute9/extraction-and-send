@@ -1,0 +1,139 @@
+{
+  "n_emails": 60,
+  "n_requests": 61,
+  "lookup_status_accuracy": 1.0,
+  "action_accuracy": 0.9180327868852459,
+  "confidence_min": 0.0,
+  "confidence_max": 1.0,
+  "confidence_avg": 0.9833333333333333,
+  "mismatches": [
+    {
+      "email_id": "E00012",
+      "type": "cancellation",
+      "kind": "action_mismatch",
+      "predicted_action": "request_info",
+      "true_action": "reply_with_info",
+      "predicted_fields": {
+        "initiated_by": "insured_request",
+        "requested_cancel_date": null,
+        "reason": null,
+        "refund_method": null
+      },
+      "true_fields": {
+        "initiated_by": "InitiatedBy.nonrenewal_inquiry",
+        "requested_cancel_date": "None",
+        "reason": "None",
+        "refund_method": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I need to cancel my policy (ho0000108) since I'm not gonna renew it this year",
+      "true_reasons": [
+        "cancellation: nonrenewal inquiry"
+      ]
+    },
+    {
+      "email_id": "E00025",
+      "type": "cancellation",
+      "kind": "action_mismatch",
+      "predicted_action": "request_info",
+      "true_action": "escalate",
+      "predicted_fields": {
+        "initiated_by": "insured_request",
+        "requested_cancel_date": null,
+        "reason": "moved",
+        "refund_method": null
+      },
+      "true_fields": {
+        "initiated_by": "InitiatedBy.insured_request",
+        "requested_cancel_date": "2026-09-30",
+        "reason": "CancellationReason.other",
+        "refund_method": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I need to cancel my homeowner's insurance policy (HO-0000174)",
+      "true_reasons": [
+        "cancellation: backdated"
+      ]
+    },
+    {
+      "email_id": "E00044",
+      "type": "proof_of_insurance",
+      "kind": "action_mismatch",
+      "predicted_action": "escalate",
+      "true_action": "issue_document",
+      "predicted_fields": {
+        "document_type": "id_card",
+        "recipient_name": "Barry Hensley",
+        "recipient_contact": "kwilson@example.org",
+        "loan_number": null,
+        "deadline": "2026-10-29",
+        "additional_insured_requested": false
+      },
+      "true_fields": {
+        "document_type": "DocumentType.id_card",
+        "recipient_name": "Barry Hensley",
+        "recipient_contact": "kwilson@example.org",
+        "loan_number": "None",
+        "deadline": "2026-10-29",
+        "additional_insured_requested": "False"
+      },
+      "confidence": 1.0,
+      "source_span": "Could you please send over the proof of insurance, specifically the ID card?",
+      "true_reasons": [
+        "proof_of_insurance: clean"
+      ]
+    },
+    {
+      "email_id": "E00046",
+      "type": "billing",
+      "kind": "action_mismatch",
+      "predicted_action": "reply_with_info",
+      "true_action": "request_info",
+      "predicted_fields": {
+        "billing_issue": "autopay",
+        "amount_referenced": null,
+        "due_date": null,
+        "invoice_number": null
+      },
+      "true_fields": {
+        "billing_issue": "None",
+        "amount_referenced": "None",
+        "due_date": "None",
+        "invoice_number": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I'm reaching out because I'm a bit confused about my latest payment for my policy, PA-0000197. I thought I had it set to auto-pay, but I just noticed that my bank account didn't get charged this month. It's usually the end of the month when everything gets taken out, so I'm not sure what's up. Can you check and let me know if there's an issue or if maybe the payment just got lost in the shuffle?",
+      "true_reasons": [
+        "billing: missing required field"
+      ]
+    },
+    {
+      "email_id": "E00090",
+      "type": "claim_status",
+      "kind": "action_mismatch",
+      "predicted_action": "lookup_claim",
+      "true_action": "request_info",
+      "predicted_fields": {
+        "is_new_loss": false,
+        "claim_number": "PA-0000047",
+        "date_of_loss": null,
+        "loss_type": null,
+        "claimant_role": "insured",
+        "ask": "status"
+      },
+      "true_fields": {
+        "is_new_loss": "False",
+        "claim_number": "None",
+        "date_of_loss": "None",
+        "loss_type": "None",
+        "claimant_role": "None",
+        "ask": "ClaimAsk.status"
+      },
+      "confidence": 0.0,
+      "source_span": "I wanted to reach out because I'm trying to get an update on my claim status for my policy PA-0000047",
+      "true_reasons": [
+        "claim_status: missing claim_number"
+      ]
+    }
+  ]
+}

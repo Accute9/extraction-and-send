@@ -1,0 +1,67 @@
+{
+  "n_emails": 40,
+  "n_requests": 40,
+  "lookup_status_accuracy": 0.975,
+  "action_accuracy": 0.95,
+  "confidence_min": 0.0,
+  "confidence_max": 1.0,
+  "confidence_avg": 0.975,
+  "mismatches": [
+    {
+      "email_id": "E00011",
+      "type": "claim_status",
+      "kind": "action_mismatch",
+      "predicted_action": "lookup_claim",
+      "true_action": "request_info",
+      "predicted_fields": {
+        "is_new_loss": false,
+        "claim_number": "PA-0000294",
+        "date_of_loss": null,
+        "loss_type": null,
+        "claimant_role": "insured",
+        "ask": "status"
+      },
+      "true_fields": {
+        "is_new_loss": "False",
+        "claim_number": "None",
+        "date_of_loss": "None",
+        "loss_type": "None",
+        "claimant_role": "None",
+        "ask": "ClaimAsk.status"
+      },
+      "confidence": 0.0,
+      "source_span": "I just wanted to check in on my claim status for policy PA-0000294. I don't remember the last update, and I'd love to know where things stand with it.",
+      "true_reasons": [
+        "claim_status: missing claim_number"
+      ]
+    },
+    {
+      "email_id": "E00024",
+      "type": "claim_status",
+      "kind": "action_mismatch",
+      "predicted_action": "request_info",
+      "true_action": "route_to_fnol",
+      "predicted_fields": {
+        "is_new_loss": true,
+        "claim_number": null,
+        "date_of_loss": "2026-10-28",
+        "loss_type": "water",
+        "claimant_role": "insured",
+        "ask": null
+      },
+      "true_fields": {
+        "is_new_loss": "True",
+        "claim_number": "None",
+        "date_of_loss": "2026-10-28",
+        "loss_type": "LossType.water",
+        "claimant_role": "ClaimantRole.insured",
+        "ask": "None"
+      },
+      "confidence": 1.0,
+      "source_span": "I'm reaching out to see if I can get an update on a claim I submitted recently. My policy number is pa0000018 i think, and this is regarding a new loss that happened on October 28th. It was a water damage issue, and I'm really hoping to hear back soon about what the next steps are.",
+      "true_reasons": [
+        "claim_status: new loss"
+      ]
+    }
+  ]
+}

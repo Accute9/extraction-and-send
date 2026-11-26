@@ -70,11 +70,19 @@ Extract:
   "third_party" (anyone else, e.g. someone involved in an accident).
 - flags: zero or more of "attorney_mentioned", "doi_complaint" (a Department of Insurance complaint
   mentioned or threatened), "injury" (someone was hurt), "urgent_deadline". These are escalation signals,
-  not politeness -- reserve urgent_deadline for a deadline with a real, stated consequence (a legal
-  deadline, a court date, coverage lapsing, losing a sale) attached to it. Ordinary customer eagerness --
-  "ASAP", "as soon as possible", "if you could get to this soon", "I kinda need it by [date]" with no stated
-  consequence -- is NOT urgent_deadline. A plain deadline date on a request (e.g. when a document is
-  needed) is a normal fact, not this flag.
+  not politeness -- reserve urgent_deadline for a consequence EXTERNAL to this request simply taking a
+  normal amount of time to process: a legal deadline, a court date, a lender's deadline tied to loan
+  default, a sale that falls through without the document, something bad that happens even if we act
+  reasonably promptly. It is NOT urgent_deadline when:
+  - the customer is just expressing ordinary eagerness -- "ASAP", "as soon as possible", "if you could get
+    to this soon", "a bit of a time crunch", "I kinda need it by [date]" -- with no consequence beyond this
+    same request being delayed;
+  - the customer is worried about the very outcome THIS request is meant to resolve -- e.g. worried their
+    coverage will lapse because of the payment problem they're reporting right now, or stressed about a
+    document deadline that this same request will satisfy. That worry is the normal stakes of the issue
+    being reported, not a separate escalation signal on top of it.
+  A plain deadline date on a request (e.g. when a document is needed, or when a payment is due) is a
+  normal fact, not this flag.
 - inferred_line_of_business: "personal_auto" or "homeowners" based on content clues (a car/vehicle vs. a
   house/property). Null if you can't tell.
 - requests: one entry per distinct ask in the email. If the email restates, clarifies, or follows up on the
