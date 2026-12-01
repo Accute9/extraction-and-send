@@ -10,21 +10,19 @@ All data is synthetic. This is not affiliated with, and makes no claims about, a
 
 ## TL;DR
 
-> _Fill in after running the evaluation._
+These are from the held-out **test** split (60 emails, 61 requests), one run, commit `1d20a8e`: 91.8% action accuracy, ECE 0.066. Per type, n runs 2–12 — too small to put real confidence behind, so read "Recommendation" as a direction, not a verdict. The bottom line hasn't moved: don't auto-route anything yet.
 
-| Request type | Recommendation | Auto-handled | Accuracy on auto-handled | Main failure mode |
+| Request type | Recommendation | Auto-handled @ threshold 0.8 | Accuracy on auto-handled | Main failure mode |
 |---|---|---|---|---|
-| Address change | TBD | TBD | TBD | TBD |
-| Proof of insurance | TBD | TBD | TBD | TBD |
-| Vehicle remove | TBD | TBD | TBD | TBD |
-| Vehicle add | TBD | TBD | TBD | TBD |
-| Billing | TBD | TBD | TBD | TBD |
-| Cancellation | TBD | TBD | TBD | TBD |
-| Claim status | TBD | TBD | TBD | TBD |
+| Vehicle add | Looks clean, n too small to trust | 11/11 | 100% | none seen (n=11) |
+| Vehicle remove | Looks clean, n too small to trust | 11/11 | 100% | none seen (n=11) |
+| Address change | Looks clean, n too small to trust | 7/7 | 100% | none seen (n=7) |
+| Claim status | Review — confidence caught the one miss | 6/7 | 100% | hallucinated `claim_number`, floored to confidence 0 by the grounding check, never reached auto |
+| Billing | Review | 11/11 | 91% | model guesses a specific `billing_issue` from vague phrasing instead of asking the customer to clarify |
+| Cancellation | Review | 12/12 | 83% | nonrenewal vs. insured-initiated phrasing confused; a backdated cancel date missed on extraction |
+| Proof of insurance | Review, n=2 | 2/2 | 50% | a leftover `urgent_deadline` false positive fires the global escalate rule even when every field came back right |
 
-![Tradeoff curve: share of emails auto-handled vs. accuracy](reports/tradeoff_curve.png)
-
-Full recommendation: [`memo/MEMO.md`](memo/MEMO.md)
+Full writeup: [`memo/MEMO.md`](memo/MEMO.md) — it's written against an earlier commit, so the numbers there are lower, but the conclusion still holds.
 
 ---
 
@@ -62,6 +60,24 @@ Design choices:
 - **Email facts vs. system facts.** Whatever the customer wrote is extracted from the email. Whatever the insurer already knows (line of business, open claims, lienholders) comes from the policy lookup.
 - **Errors are traceable to a stage.** A wrong ticket can be traced to a misclassified request, a wrong field, or a failed lookup.
 - **Confidence comes from agreement.** Each email is run k=5 times, and confidence is how often the runs agree. The model is never asked how sure it is.
+
+---
+
+## Design decisions that changed
+
+The choices above aren't the first thing I tried — they're what survived contact with evidence. The ones worth calling out:
+
+- **Model choice came from a comparison tool, not a vibe.** `gpt-4o-mini` was the first pick for both stages — cheap, same provider as the email writer. `compare_stage1_models.py` on a 20-email/k=5 sample showed it was *confidently wrong*: 73% flags accuracy against 96% self-agreement confidence, a 23-point gap, plus a 27% false-positive rate on `urgent_deadline`. That gap kills the whole premise of this project, which is that confidence should predict correctness. `claude-haiku-4.5` on the same sample: 93% accuracy, a 5-point gap. `compare_stage2_models.py` found the same pattern for extraction (97%/7% vs. 91%/20% hallucination rate). Switched both stages (`d0b9198`, `ea807ee`).
+
+- **Self-agreement wasn't measuring what I thought it was.** Early k=5 runs all used the same temperature, so "agreement" partly just meant replaying a near-deterministic call five times — it couldn't tell confident-and-right from confident-and-wrong. Changed the canonical run to temperature=0 and the other k-1 runs to temperature=1.0, so disagreement reflects actual uncertainty instead of sampling noise (`817a396`). It moved ECE a little (0.155→0.149) but didn't fix the underlying problem — that's the finding `MEMO.md` is built around.
+
+- **Added a second confidence signal after self-agreement missed a hallucination.** All 5 runs can agree on a value that isn't in the email at all — that's not something self-agreement catches by design. Once I saw this happen (a confidently invented `claim_number`), I added a grounding check that verifies extracted values actually appear in the source text and floors confidence to 0 when they don't (`f738381`, expanded in `817a396`). That's the mechanism behind failure gallery item 5.
+
+- **The confidence threshold is still a placeholder on purpose.** The plan was: calibrate, pick a threshold, gate auto-routing on it. The data didn't support that — confidence saturates near 1.0 almost regardless of correctness, so no threshold cleanly separates right from wrong. Rather than pick a number anyway, `config.yaml` still says so directly (`# Placeholder ... not a considered number yet`), and `MEMO.md`'s standing recommendation is not to auto-route on it.
+
+- **`urgent_deadline` took three attempts.** The first wording over-fired on billing emails. Widening the check showed it wasn't billing-specific — it fired on any email where the customer worried about the exact outcome their own request would resolve (e.g. "worried coverage will lapse" on an email that's already reporting the payment failure causing that). Reworded to require a consequence *external* to the request itself. Calibration ECE went 0.149→0.125→0.025 across the three passes, and the last fix was checked against a held-out test split before trusting it (`68da86f`, `704515d`, `1d20a8e`).
+
+- **Generated emails gave the classifier nothing to recover `sender_role` from.** A lienholder email was misclassified as third-party because the generated text read exactly like the insured writing in first person — no signal anywhere. Added per-role voice hints to the email generator and regenerated only the 47 affected records, not all 600 (`160f33d`).
 
 ---
 
@@ -333,7 +349,32 @@ python -m src.eval.report
 
 ## Failure gallery
 
-> _Fill in with 5–8 real failures: the email excerpt, what the agent did, what was correct, and which stage failed._
+Five real misses from the test-split run above (commit `1d20a8e`). Full detail in `reports/score_report_test_v1.json`.
+
+**1. `E00012` — read as a plain cancellation, not a non-renewal**
+> "I need to cancel my policy (ho0000108) since I'm not gonna renew it this year"
+
+Extraction pulled `initiated_by=insured_request` and no cancel date, so the rulebook correctly asked for the missing date (`request_info`). But this is a non-renewal inquiry, which doesn't need a date and should have gone straight to `reply_with_info`. Stage 2 read "not gonna renew" as ordinary cancel language instead of catching the non-renewal pattern.
+
+**2. `E00025` — a backdated cancellation extraction never saw**
+> "I need to cancel my homeowner's insurance policy (HO-0000174)"
+
+The record's cancel date is before the email even arrived, which should trigger `escalate(backdated)`. Extraction didn't pull a date out of the email at all, so the rulebook — acting correctly on what it was given — fell back to "missing required field." The date was in there; the model just missed it.
+
+**3. `E00044` — every field right, routed wrong anyway**
+> "Could you please send over the proof of insurance, specifically the ID card?"
+
+Every extracted field was correct, including `additional_insured_requested=false`. It still got escalated. Stage 1 had flagged `urgent_deadline` on this lienholder email, and the global "any flag → escalate" rule fires ahead of the per-type rule. This is the same false-positive pattern `1d20a8e` was written to fix — one case slipped through.
+
+**4. `E00046` — guessed instead of asking**
+> "I thought I had it set to auto-pay, but I just noticed that my bank account didn't get charged this month... Can you check and let me know if there's an issue?"
+
+The model decided this was an `autopay` issue and answered it directly. The record deliberately leaves `billing_issue` unset here, because the email genuinely doesn't say what's wrong — the right move was `request_info`, not a confident guess.
+
+**5. `E00090` — a hallucination the system actually caught**
+> "I wanted to reach out because I'm trying to get an update on my claim status for my policy PA-0000047"
+
+The model invented a `claim_number` by reusing the policy number and routed it as a claim lookup. No claim number was ever given — the correct action was `request_info`. But the grounding check noticed `claim_number` wasn't actually in the email text and floored confidence to 0.0, so at the current threshold this never reaches `auto`. The one safety mechanism this project leans on worked, even though the raw action was wrong.
 
 ---
 
@@ -346,11 +387,3 @@ python -m src.eval.report
 - **No execution.** The agent produces tickets; it doesn't update a policy system or reply to anyone.
 - **Small samples per type.** See the intervals in the report before trusting any single number.
 
-## Questions I'd ask a customer's operations team before launch
-
-1. Which request types have the most volume, and which errors are most costly?
-2. What are the written procedures, and where do experienced staff deviate from them?
-3. How far back can a change be dated before it needs approval?
-4. What should happen when the policy number can't be matched?
-5. What review capacity exists for tickets routed to `review`?
-6. Can we get a sample of real, de-identified emails to re-run this evaluation on?
