@@ -22,7 +22,7 @@ These are from the held-out **test** split (60 emails, 61 requests), one run, co
 | Cancellation | Review | 12/12 | 83% | nonrenewal vs. insured-initiated phrasing confused; a backdated cancel date missed on extraction |
 | Proof of insurance | Review, n=2 | 2/2 | 50% | a leftover `urgent_deadline` false positive fires the global escalate rule even when every field came back right |
 
-Full writeup: [`memo/MEMO.md`](memo/MEMO.md) — it's written against an earlier commit, so the numbers there are lower, but the conclusion still holds.
+Full writeup: [`memo/MEMO.md`](memo/MEMO.md)
 
 ---
 
